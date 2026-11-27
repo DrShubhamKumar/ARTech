@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-server/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & test artifacts
+*.log
+coverage/
+.vitest/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
