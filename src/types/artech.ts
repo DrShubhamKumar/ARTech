@@ -1,3 +1,20 @@
+export type FamilyAgeGroup = 'child' | 'adult' | 'senior';
+
+export type FamilySensitivity = 'respiratory' | 'heart';
+
+export interface FamilyMemberPreference {
+  ageGroup?: FamilyAgeGroup;
+  sensitivities?: FamilySensitivity[];
+}
+
+export interface FamilyProfile {
+  members: FamilyMemberPreference[];
+}
+
+export type ProfileStorageMode = 'local' | 'session';
+
+export type AiConsent = 'unset' | 'allow_ai' | 'aqi_only';
+
 export interface IndianLocation {
   id: string;
   name: string;
