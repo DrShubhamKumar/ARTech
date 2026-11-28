@@ -1,15 +1,63 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Activity, Languages } from 'lucide-react';
-import { en } from './i18n/en';
-import { hi } from './i18n/hi';
+import { isLanguage, useTranslation } from './hooks/useTranslation';
+import type { Language } from './i18n/types';
 import { DashboardPage } from './pages/DashboardPage';
 import { FamilyProfilePage } from './pages/FamilyProfilePage';
 
+const LANGUAGE_STORAGE_KEY = 'artech:language';
+
+const LANGUAGE_OPTIONS: ReadonlyArray<{ code: Language; name: string }> = [
+  { code: 'en', name: 'English' },
+  { code: 'hi', name: 'हिन्दी' },
+  { code: 'gu', name: 'ગુજરાતી' },
+  { code: 'bn', name: 'বাংলা' },
+  { code: 'mr', name: 'मराठी' },
+  { code: 'ta', name: 'தமிழ்' },
+  { code: 'te', name: 'తెలుగు' },
+  { code: 'kn', name: 'ಕನ್ನಡ' },
+  { code: 'ml', name: 'മലയാളം' },
+  { code: 'pa', name: 'ਪੰਜਾਬੀ' },
+  { code: 'or', name: 'ଓଡ଼ିଆ' },
+  { code: 'as', name: 'অসমীয়া' },
+  { code: 'ur', name: 'اردو' },
+];
+
+function readLanguagePreference(): { language: Language; failed: boolean } {
+  if (typeof window === 'undefined') return { language: 'en', failed: false };
+  try {
+    const savedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return {
+      language: isLanguage(savedLanguage) ? savedLanguage : 'en',
+      failed: false,
+    };
+  } catch {
+    return { language: 'en', failed: true };
+  }
+}
+
 export function App() {
-  const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [initialLanguage] = useState(readLanguagePreference);
+  const [lang, setLang] = useState<Language>(initialLanguage.language);
+  const [languageStorageError, setLanguageStorageError] = useState(
+    initialLanguage.failed,
+  );
   const [page, setPage] = useState<'dashboard' | 'family'>('dashboard');
   const [familyProfileVisited, setFamilyProfileVisited] = useState(false);
-  const t = lang === 'hi' ? hi : en;
+  const t = useTranslation(lang);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
+    document.title = t.app.documentTitle;
+
+    try {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+      setLanguageStorageError(false);
+    } catch {
+      setLanguageStorageError(true);
+    }
+  }, [lang, t.app.documentTitle]);
 
   return (
     <div className="min-h-screen w-full bg-slate-950 text-slate-100">
@@ -20,13 +68,13 @@ export function App() {
               <Activity className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight text-white">{t.brand}</h1>
-              <p className="text-xs text-slate-400">{t.subtitle}</p>
+              <h1 className="text-lg font-semibold tracking-tight text-white">{t.app.brand}</h1>
+              <p className="text-xs text-slate-400">{t.app.subtitle}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <nav aria-label="Main navigation" className="flex items-center gap-1">
+            <nav aria-label={t.app.mainNavigation} className="flex items-center gap-1">
               <button
                 type="button"
                 aria-current={page === 'dashboard' ? 'page' : undefined}
@@ -37,7 +85,7 @@ export function App() {
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                Dashboard
+                {t.app.dashboardNavigation}
               </button>
               <button
                 type="button"
@@ -52,31 +100,50 @@ export function App() {
                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                Family Profile
+                {t.app.familyNavigation}
               </button>
             </nav>
             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              {t.stageBadge}
+              {t.app.stageBadge}
             </span>
-            <button
-              type="button"
-              onClick={() => setLang((prev) => (prev === 'en' ? 'hi' : 'en'))}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-700"
-            >
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-700">
               <Languages className="h-3.5 w-3.5 text-sky-400" />
-              <span>{t.langToggle}</span>
-            </button>
+              <span className="sr-only">{t.app.languageSelectorLabel}</span>
+              <select
+                aria-label={t.app.languageSelectorLabel}
+                value={lang}
+                onChange={(event) => {
+                  if (isLanguage(event.target.value)) setLang(event.target.value);
+                }}
+                className="cursor-pointer bg-transparent text-inherit focus:outline-none focus:ring-2 focus:ring-sky-400"
+              >
+                {LANGUAGE_OPTIONS.map((option) => (
+                  <option
+                    key={option.code}
+                    value={option.code}
+                    className="bg-slate-900 text-slate-100"
+                  >
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8">
+        {languageStorageError && (
+          <p role="alert" className="mb-4 text-sm text-amber-300">
+            {t.app.languageStorageError}
+          </p>
+        )}
         <div hidden={page !== 'dashboard'}>
           <DashboardPage lang={lang} />
         </div>
         {familyProfileVisited && (
           <div hidden={page !== 'family'}>
-            <FamilyProfilePage />
+            <FamilyProfilePage lang={lang} />
           </div>
         )}
       </main>

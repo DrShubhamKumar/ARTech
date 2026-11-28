@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import type { HourlyForecastPoint } from '../../types/artech';
+import type { TranslationDictionary } from '../../i18n/types';
 
 interface HourlyForecastChartProps {
   forecast: HourlyForecastPoint[];
-  title: string;
-  forecastBadge: string;
-  metricParticulateLabel: string;
-  metricIndicesLabel: string;
+  labels: TranslationDictionary;
 }
 
 function buildLinePath(
@@ -33,10 +31,7 @@ function buildLinePath(
 
 export function HourlyForecastChart({
   forecast,
-  title,
-  forecastBadge,
-  metricParticulateLabel,
-  metricIndicesLabel,
+  labels,
 }: HourlyForecastChartProps) {
   const [mode, setMode] = useState<'particulates' | 'indices'>('particulates');
 
@@ -67,20 +62,26 @@ export function HourlyForecastChart({
     maxVal,
   );
 
-  const labelA = mode === 'particulates' ? 'PM2.5 (µg/m³)' : 'US AQI';
-  const labelB = mode === 'particulates' ? 'PM10 (µg/m³)' : 'European AQI';
+  const labelA = mode === 'particulates'
+    ? labels.dashboard.forecast.legendPm25
+    : labels.dashboard.forecast.legendUsAqi;
+  const labelB = mode === 'particulates'
+    ? labels.dashboard.forecast.legendPm10
+    : labels.dashboard.forecast.legendEuropeanAqi;
 
   return (
     <section
-      aria-label="Hourly model forecast"
+      aria-label={labels.dashboard.common.forecastSectionLabel}
       className="w-full rounded-2xl border border-slate-800 bg-slate-900/80 p-5"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <TrendingUp className="h-4 w-4 text-emerald-400" />
-          <h3 className="text-base font-semibold text-white">{title}</h3>
+          <h3 className="text-base font-semibold text-white">
+            {labels.dashboard.forecast.title}
+          </h3>
           <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-            {forecastBadge}
+            {labels.dashboard.forecast.badge}
           </span>
         </div>
 
@@ -94,7 +95,7 @@ export function HourlyForecastChart({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            {metricParticulateLabel}
+            {labels.dashboard.forecast.metricParticulate}
           </button>
           <button
             type="button"
@@ -105,14 +106,14 @@ export function HourlyForecastChart({
                 : 'text-slate-300 hover:text-white'
             }`}
           >
-            {metricIndicesLabel}
+            {labels.dashboard.forecast.metricIndices}
           </button>
         </div>
       </div>
 
       {slice.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-400">
-          Hourly forecast data is unavailable for this location.
+          {labels.dashboard.common.noHourlyData}
         </p>
       ) : (
         <>
@@ -127,12 +128,12 @@ export function HourlyForecastChart({
             </span>
           </div>
 
-          <div className="w-full overflow-x-auto">
+          <div dir="ltr" className="w-full overflow-x-auto">
             <svg
               viewBox={`0 0 ${width} ${height}`}
               preserveAspectRatio="xMidYMid meet"
               role="img"
-              aria-label={`${title} (${labelA} and ${labelB})`}
+              aria-label={`${labels.dashboard.forecast.title} (${labelA} and ${labelB})`}
               className="block h-auto max-h-80 w-full"
             >
               {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {

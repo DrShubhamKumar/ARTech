@@ -5,6 +5,9 @@ import { App } from '../../src/App';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  window.localStorage.removeItem('artech:family-profile');
+  window.localStorage.removeItem('artech:ai-consent');
+  window.localStorage.removeItem('artech:language');
 });
 
 const SAMPLE_DELHI_CITY = {
@@ -241,7 +244,7 @@ function makeAqiReport(overrides: {
 }
 
 describe('Stage 2 Air Quality Dashboard UI & Strict Location Accuracy', () => {
-  it('renders pollutants, US/European AQI labels, CPCB unavailable disclosure, forecast, and EN/HI toggle', async () => {
+  it('translates dashboard and family profile content immediately in both languages', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.startsWith('/api/cities')) {
@@ -277,9 +280,86 @@ describe('Stage 2 Air Quality Dashboard UI & Strict Location Accuracy', () => {
     expect(screen.getByText('SO₂')).toBeInTheDocument();
     expect(screen.getByText(/CPCB National AQI \(Verified Station Only\)/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'हिंदी' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Select language' }), {
+      target: { value: 'hi' },
+    });
     expect(screen.getByText('मॉडल प्रदूषक सांद्रता')).toBeInTheDocument();
-  });
+    expect(screen.getByLabelText('भारतीय शहर या कस्बा खोजें')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'खोजें' })).toBeInTheDocument();
+    expect(screen.getByText('सूक्ष्म कण पदार्थ')).toBeInTheDocument();
+    expect(screen.getByText('मोटे कण पदार्थ')).toBeInTheDocument();
+    expect(screen.getByText('CPCB राष्ट्रीय AQI (केवल सत्यापित स्टेशन)')).toBeInTheDocument();
+    expect(screen.getByText('Open-Meteo Geocoding API (GeoNames)')).toBeInTheDocument();
+    expect(screen.getByText(/मापनी: US EPA/)).toBeInTheDocument();
+    expect(screen.getByText('24-घंटे का प्रति घंटा मॉडल पूर्वानुमान')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'PM2.5 और PM10 (µg/m³)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'US AQI और European AQI' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/मान वायुमंडलीय मॉडल ग्रिड के अनुमान और पूर्वानुमान हैं/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'परिवार प्रोफ़ाइल' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'परिवार प्रोफ़ाइल' }));
+    expect(await screen.findByRole('heading', { name: 'परिवार प्रोफ़ाइल' })).toBeInTheDocument();
+    expect(screen.getByText('AI गोपनीयता और सहमति')).toBeInTheDocument();
+    expect(screen.getByText('कोई पारिवारिक प्राथमिकता सहेजी नहीं गई')).toBeInTheDocument();
+    expect(screen.getByLabelText('प्रोफ़ाइल संग्रहण')).toHaveValue('local');
+    expect(screen.getByRole('option', { name: 'केवल इस सत्र के लिए' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'सहेजी गई प्रोफ़ाइल मिटाएँ' }));
+    expect(
+      screen.getByText('सभी सहेजी गई पारिवारिक प्राथमिकताएँ मिटाएँ?'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'रद्द करें' }));
+    fireEvent.click(screen.getByRole('button', { name: 'प्राथमिकता जोड़ें' }));
+    fireEvent.change(screen.getByLabelText('वैकल्पिक लेबल'), {
+      target: { value: 'Child' },
+    });
+    fireEvent.change(screen.getByLabelText('आयु समूह (वैकल्पिक)'), {
+      target: { value: 'child' },
+    });
+    fireEvent.click(screen.getByLabelText('श्वसन संवेदनशीलता'));
+    fireEvent.click(screen.getByLabelText('हृदय संवेदनशीलता'));
+    fireEvent.click(screen.getByRole('button', { name: 'परिवार सदस्य जोड़ें' }));
+    expect(await screen.findByText('आयु समूह: बच्चा')).toBeInTheDocument();
+    expect(screen.getByText('प्राथमिकताएँ इस डिवाइस पर सहेजी गईं।')).toBeInTheDocument();
+    expect(screen.getByText('श्वसन संवेदनशीलता')).toBeInTheDocument();
+    expect(screen.getByText('हृदय संवेदनशीलता')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Child संपादित करें' }));
+    expect(screen.getByLabelText('वैकल्पिक लेबल')).toHaveValue('Child');
+    expect(screen.getByLabelText('आयु समूह (वैकल्पिक)')).toHaveValue('child');
+    expect(screen.getByLabelText('श्वसन संवेदनशीलता')).toBeChecked();
+    expect(screen.getByLabelText('हृदय संवेदनशीलता')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'रद्द करें' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'गोपनीयता जानकारी देखें' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'आपकी पारिवारिक प्राथमिकताएँ और AI' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'AI के लिए अनुमति दें' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'केवल AQI उपयोग करें (प्रोफ़ाइल साझा न करें)' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'बंद करें' }));
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'भाषा चुनें' }), {
+      target: { value: 'en' },
+    });
+    expect(screen.getByRole('heading', { name: 'Family Profile' })).toBeInTheDocument();
+    expect(screen.getByText('Age group: Child')).toBeInTheDocument();
+    expect(screen.getByText('Respiratory sensitivity')).toBeInTheDocument();
+    expect(screen.getByText('Heart sensitivity')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Select language' })).toHaveValue('en');
+    fireEvent.click(screen.getByRole('button', { name: 'Review privacy information' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Your family preferences and AI' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow for AI' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    expect(screen.getByLabelText('Search Indian city or town')).toBeInTheDocument();
+    expect(screen.getByText('Modelled Pollutant Concentrations')).toBeInTheDocument();
+  }, 10_000);
 
   it('never substitutes similar-name places when no exact match exists and discloses missing exact match', async () => {
     const aqiUrlsRequested: string[] = [];
@@ -316,18 +396,21 @@ describe('Stage 2 Air Quality Dashboard UI & Strict Location Accuracy', () => {
     await waitFor(() => expect(screen.getByText('205')).toBeInTheDocument());
     const initialAqiCount = aqiUrlsRequested.length;
 
-    const input = screen.getByLabelText('Search Indian city or town');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Select language' }), {
+      target: { value: 'hi' },
+    });
+    const input = screen.getByLabelText('भारतीय शहर या कस्बा खोजें');
     fireEvent.change(input, { target: { value: 'Motihari' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'खोजें' }));
 
     await waitFor(() => {
       expect(
-        screen.getByText('Exact location not found in the connected geocoding source.'),
+        screen.getByText('जुड़े जियोकोडिंग स्रोत में सटीक स्थान नहीं मिला।'),
       ).toBeInTheDocument();
     });
 
     expect(
-      screen.getByText('Similar-name places — not the requested city.'),
+      screen.getByText('समान नाम वाले स्थान — अनुरोधित शहर नहीं।'),
     ).toBeInTheDocument();
     expect(screen.getByText('Pashchim Champaran')).toBeInTheDocument();
     expect(screen.getByText('Narkatiaganj')).toBeInTheDocument();

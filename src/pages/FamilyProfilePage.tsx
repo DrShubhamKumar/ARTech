@@ -3,6 +3,7 @@ import { FamilyCardList } from '../components/family/FamilyCardList';
 import { FamilyForm } from '../components/family/FamilyForm';
 import { AiConsentModal } from '../components/privacy/AiConsentModal';
 import { useDeviceStorage } from '../hooks/useDeviceStorage';
+import { useTranslation } from '../hooks/useTranslation';
 import type {
   AiConsent,
   FamilyAgeGroup,
@@ -11,10 +12,13 @@ import type {
   FamilySensitivity,
   ProfileStorageMode,
 } from '../types/artech';
+import type { Language, TranslationDictionary } from '../i18n/types';
 
 const FAMILY_PROFILE_STORAGE_KEY = 'family-profile';
 const AI_CONSENT_STORAGE_KEY = 'ai-consent';
 const EMPTY_PROFILE: FamilyProfile = { members: [] };
+type FamilyNotice = 'saved' | 'cleared' | 'modeChanged' | 'merged';
+type PrivacyNotice = 'allowSaved' | 'aqiOnlySaved' | 'withdrawn' | 'reset';
 const AGE_GROUPS = new Set<FamilyAgeGroup>(['child', 'adult', 'senior']);
 const SENSITIVITIES = new Set<FamilySensitivity>(['respiratory', 'heart']);
 const PROFILE_FIELDS = new Set(['members']);
@@ -61,6 +65,42 @@ function isFamilyProfile(value: unknown): value is FamilyProfile {
   return new Set(ids).size === ids.length;
 }
 
+function getStorageErrorMessage(
+  message: string,
+  labels: TranslationDictionary['family']['storage']['errors'],
+): string {
+  const knownErrors: Record<string, string> = {
+    'Browser storage is unavailable outside a browser.': labels.browserUnavailable,
+    'Stored value does not match the expected data shape.': labels.invalidStoredShape,
+    'Stored value contains invalid JSON.': labels.invalidJson,
+    'Write blocked after a read error. Remove or clear the stored value first.':
+      labels.blockedWrite,
+    'Value does not match the expected data shape.': labels.invalidWriteShape,
+    'Browser storage could not be read.': labels.readFailed,
+    'Browser storage could not be written.': labels.writeFailed,
+    'Browser storage could not remove the value.': labels.removeFailed,
+    'Browser storage could not be cleared.': labels.clearFailed,
+  };
+  const clearPrefix = 'Could not clear saved profile: ';
+  const copiedPrefix =
+    'Preferences were copied, but the previous copy could not be removed: ';
+
+  if (message.startsWith(clearPrefix)) {
+    return `${labels.clearProfileFailed} ${getStorageErrorMessage(
+      message.slice(clearPrefix.length),
+      labels,
+    )}`;
+  }
+  if (message.startsWith(copiedPrefix)) {
+    return `${labels.copiedButNotRemoved} ${getStorageErrorMessage(
+      message.slice(copiedPrefix.length),
+      labels,
+    )}`;
+  }
+  if (message.startsWith('Storage key')) return labels.invalidKey;
+  return knownErrors[message] ?? labels.unknown;
+}
+
 function createMemberId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID();
@@ -77,7 +117,8 @@ function mergeProfiles(
   return { members: [...byId.values()] };
 }
 
-export function FamilyProfilePage() {
+export function FamilyProfilePage({ lang }: { lang: Language }) {
+  const t = useTranslation(lang);
   const localStorage = useDeviceStorage<FamilyProfile>({
     key: FAMILY_PROFILE_STORAGE_KEY,
     mode: 'local',
@@ -98,14 +139,14 @@ export function FamilyProfilePage() {
   const [profile, setProfile] = useState<FamilyProfile>(EMPTY_PROFILE);
   const [loading, setLoading] = useState(true);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<FamilyNotice | null>(null);
   const [editing, setEditing] = useState<FamilyMemberPreference | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [consent, setConsent] = useState<AiConsent>('unset');
   const [consentLoading, setConsentLoading] = useState(true);
   const [consentError, setConsentError] = useState<string | null>(null);
-  const [consentNotice, setConsentNotice] = useState<string | null>(null);
+  const [consentNotice, setConsentNotice] = useState<PrivacyNotice | null>(null);
   const [consentModalOpen, setConsentModalOpen] = useState(false);
   const [confirmConsentReset, setConfirmConsentReset] = useState(false);
 
@@ -145,7 +186,7 @@ export function FamilyProfilePage() {
       }
       setProfile(nextProfile);
       setStorageError(null);
-      setNotice('Preferences saved on this device.');
+      setNotice('saved');
       return true;
     },
     [localStorage.write, mode, sessionStorage.write],
@@ -199,7 +240,7 @@ export function FamilyProfilePage() {
     setEditing(null);
     setShowForm(false);
     setStorageError(null);
-    setNotice('Saved family preferences were cleared from this device.');
+    setNotice('cleared');
   }
 
   function retryRead() {
@@ -222,17 +263,13 @@ export function FamilyProfilePage() {
     }
     setConsent(choice);
     setConsentError(null);
-    setConsentNotice(
-      choice === 'allow_ai'
-        ? 'AI permission is saved for possible future features. Nothing is sent now.'
-        : 'AQI-only mode is saved. Family preferences are not shared.',
-    );
+    setConsentNotice(choice === 'allow_ai' ? 'allowSaved' : 'aqiOnlySaved');
     return true;
   }
 
   function withdrawAiPermission() {
     if (saveConsent('aqi_only')) {
-      setConsentNotice('AI permission withdrawn. AQI-only mode is now active.');
+      setConsentNotice('withdrawn');
     }
   }
 
@@ -245,7 +282,7 @@ export function FamilyProfilePage() {
     }
     setConsent('unset');
     setConsentError(null);
-    setConsentNotice('The saved consent choice was reset. No AI permission is active.');
+    setConsentNotice('reset');
     setConfirmConsentReset(false);
   }
 
@@ -287,25 +324,36 @@ export function FamilyProfilePage() {
     setStorageError(null);
     setNotice(
       sourceProfile.members.length > 0 && destinationProfile.members.length > 0
-        ? 'Preferences from both storage modes were preserved.'
-        : 'Storage mode changed without losing saved preferences.',
+        ? 'merged'
+        : 'modeChanged',
     );
   }
+
+  const consentStatusLabel: Record<AiConsent, string> = {
+    unset: t.privacy.center.statusUnset,
+    allow_ai: t.privacy.center.statusAllowAi,
+    aqi_only: t.privacy.center.statusAqiOnly,
+  };
+  const profileStorageErrorText = storageError
+    ? getStorageErrorMessage(storageError, t.family.storage.errors)
+    : null;
+  const consentStorageErrorText = consentError
+    ? getStorageErrorMessage(consentError, t.family.storage.errors)
+    : null;
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
       <header className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg sm:p-7">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
-          Device preferences
+          {t.family.page.eyebrow}
         </p>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Family Profile
+              {t.family.page.title}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
-              Save optional age groups and general sensitivities on this device. No names or medical
-              details are required.
+              {t.family.page.description}
             </p>
           </div>
           {!loading && !storageError && (
@@ -317,7 +365,7 @@ export function FamilyProfilePage() {
               }}
               className="rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-300"
             >
-              Add preference
+              {t.family.page.addPreference}
             </button>
           )}
         </div>
@@ -326,11 +374,10 @@ export function FamilyProfilePage() {
       <section className="grid gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
         <div>
           <label htmlFor="profile-storage-mode" className="block text-sm font-semibold text-white">
-            Profile storage
+            {t.family.storage.label}
           </label>
           <p className="mt-1 text-sm text-slate-400">
-            Persistent storage stays after browser restarts. Session-only storage is cleared when
-            the browser session ends.
+            {t.family.storage.explanation}
           </p>
         </div>
         <select
@@ -340,8 +387,8 @@ export function FamilyProfilePage() {
           onChange={(event) => switchStorageMode(event.target.value as ProfileStorageMode)}
           className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
         >
-          <option value="local">Persistent on this device</option>
-          <option value="session">Session only</option>
+          <option value="local">{t.family.storage.persistentOption}</option>
+          <option value="session">{t.family.storage.sessionOption}</option>
         </select>
       </section>
 
@@ -351,42 +398,37 @@ export function FamilyProfilePage() {
       >
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">
-            Privacy center
+            {t.privacy.center.eyebrow}
           </p>
           <h2 id="privacy-center-title" className="mt-1 text-lg font-semibold text-white">
-            AI privacy and consent
+            {t.privacy.center.title}
           </h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-400">
-            Your family preferences stay on this device. This stage does not send profile
-            information to Google Gemini or any other service.
+            {t.privacy.center.description}
           </p>
         </div>
 
         {consentLoading ? (
           <p role="status" className="text-sm text-slate-300">
-            Loading saved privacy choice…
+            {t.privacy.center.loading}
           </p>
         ) : (
           <>
             <p className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-sm text-slate-200">
-              Current status:{' '}
-              <strong>
-                {consent === 'allow_ai'
-                  ? 'AI permission enabled'
-                  : consent === 'aqi_only'
-                    ? 'AQI-only mode enabled'
-                    : 'Consent not selected'}
-              </strong>
+              {t.privacy.center.statusLabel}{' '}
+              <strong>{consentStatusLabel[consent]}</strong>
             </p>
             {consentError && (
               <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
-                The saved privacy choice could not be read or updated. No AI permission is active.
-                <span className="mt-1 block text-rose-200/80">{consentError}</span>
+                {t.privacy.center.storageError} {t.privacy.center.noPermissionActive}
+                <span className="mt-1 block text-rose-200/80">
+                  {consentStorageErrorText}
+                </span>
               </div>
             )}
             {consentNotice && !consentError && (
               <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
-                {consentNotice}
+                {t.privacy.center.notices[consentNotice]}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -395,14 +437,16 @@ export function FamilyProfilePage() {
                 onClick={() => setConsentModalOpen(true)}
                 className="rounded-xl border border-slate-600 px-3.5 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
               >
-                Review privacy information
+                {t.privacy.center.reviewInformation}
               </button>
               <button
                 type="button"
                 onClick={() => setConsentModalOpen(true)}
                 className="rounded-xl bg-sky-400 px-3.5 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-300"
               >
-                {consent === 'unset' ? 'Choose consent' : 'Change consent'}
+                {consent === 'unset'
+                  ? t.privacy.center.chooseConsent
+                  : t.privacy.center.changeConsent}
               </button>
               {consent === 'allow_ai' && (
                 <button
@@ -410,7 +454,7 @@ export function FamilyProfilePage() {
                   onClick={withdrawAiPermission}
                   className="rounded-xl border border-amber-500/50 px-3.5 py-2 text-sm font-medium text-amber-100 hover:bg-amber-500/10 focus:outline-none focus:ring-2 focus:ring-amber-300"
                 >
-                  Withdraw AI permission
+                  {t.privacy.center.withdrawPermission}
                 </button>
               )}
               {(consent !== 'unset' || consentError) && (
@@ -419,32 +463,32 @@ export function FamilyProfilePage() {
                   onClick={() => setConfirmConsentReset(true)}
                   className="rounded-xl border border-slate-700 px-3.5 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
                 >
-                  Reset saved consent choice
+                  {t.privacy.center.resetChoice}
                 </button>
               )}
             </div>
             {confirmConsentReset && (
               <div
                 role="group"
-                aria-label="Confirm reset consent"
+                aria-label={t.privacy.center.resetChoice}
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3"
               >
                 <span className="text-sm text-amber-100">
-                  Reset only the saved consent choice? Family preferences will remain.
+                  {t.privacy.center.resetConfirmation}
                 </span>
                 <button
                   type="button"
                   onClick={resetConsentChoice}
                   className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-200"
                 >
-                  Confirm reset
+                  {t.privacy.center.confirmReset}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmConsentReset(false)}
                   className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
                 >
-                  Cancel
+                  {t.privacy.center.cancel}
                 </button>
               </div>
             )}
@@ -454,46 +498,47 @@ export function FamilyProfilePage() {
 
       <AiConsentModal
         open={consentModalOpen}
-        error={consentError}
+        error={consentStorageErrorText}
         onChoose={saveConsent}
         onClose={() => setConsentModalOpen(false)}
+        labels={t.privacy.modal}
       />
 
       {storageError && (
         <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
-          <p>Saved profile storage could not be read or updated.</p>
-          <p className="mt-1 text-rose-200/80">{storageError}</p>
+          <p>{t.family.storage.errors.storageErrorTitle}</p>
+          <p className="mt-1 text-rose-200/80">{profileStorageErrorText}</p>
           <button
             type="button"
             onClick={retryRead}
             className="mt-3 rounded-lg border border-slate-500 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300"
           >
-            Retry
+            {t.family.storage.retry}
           </button>
           {!confirmClear ? (
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="mt-3 ml-2 rounded-lg border border-rose-400/50 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/10 focus:outline-none focus:ring-2 focus:ring-rose-300"
+              className="mt-3 ms-2 rounded-lg border border-rose-400/50 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/10 focus:outline-none focus:ring-2 focus:ring-rose-300"
             >
-              Clear saved profile
+              {t.family.storage.clearSavedProfile}
             </button>
           ) : (
-            <span className="ml-2 inline-flex flex-wrap items-center gap-2">
-              <span>Remove this app’s saved family profile?</span>
+            <span className="ms-2 inline-flex flex-wrap items-center gap-2">
+              <span>{t.family.storage.clearStorageErrorConfirmation}</span>
               <button
                 type="button"
                 onClick={clearSavedProfile}
                 className="rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-300"
               >
-                Confirm clear
+                {t.family.storage.confirmClear}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
                 className="rounded-lg border border-slate-500 px-3 py-1.5 text-xs font-semibold text-slate-100 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300"
               >
-                Cancel
+                {t.family.form.cancel}
               </button>
             </span>
           )}
@@ -501,13 +546,13 @@ export function FamilyProfilePage() {
       )}
       {notice && !storageError && (
         <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
-          {notice}
+          {t.family.storage.notices[notice]}
         </p>
       )}
 
       {loading ? (
         <p role="status" className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 text-sm text-slate-300">
-          Loading saved preferences…
+          {t.family.page.loading}
         </p>
       ) : (
         <>
@@ -516,6 +561,7 @@ export function FamilyProfilePage() {
               key={editing?.id ?? 'new'}
               initialValue={editing}
               onSubmit={editing ? saveEdit : addMember}
+              labels={t.family.form}
               onCancel={
                 editing
                   ? () => {
@@ -529,6 +575,9 @@ export function FamilyProfilePage() {
           {!storageError && !showForm && !editing && (
             <FamilyCardList
               profiles={profile.members}
+              labels={t.family.cards}
+              ageGroups={t.family.form.ageGroups}
+              sensitivities={t.family.form.sensitivityNames}
               onAdd={() => setShowForm(true)}
               onEdit={(member) => {
                 setShowForm(false);
@@ -540,7 +589,10 @@ export function FamilyProfilePage() {
           {!storageError && (
             <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
               <p className="text-sm text-slate-400">
-                {profile.members.length} saved {profile.members.length === 1 ? 'preference' : 'preferences'}
+                {(profile.members.length === 1
+                  ? t.family.storage.singularCount
+                  : t.family.storage.pluralCount
+                ).replace('{count}', String(profile.members.length))}
               </p>
               {!confirmClear ? (
                 <button
@@ -548,24 +600,30 @@ export function FamilyProfilePage() {
                   onClick={() => setConfirmClear(true)}
                   className="rounded-lg border border-rose-500/40 px-3 py-2 text-sm font-medium text-rose-200 hover:bg-rose-500/10 focus:outline-none focus:ring-2 focus:ring-rose-400"
                 >
-                  Clear Saved Profile
+                  {t.family.storage.clearSavedProfile}
                 </button>
               ) : (
-                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Confirm clear saved profile">
-                  <span className="text-sm text-rose-200">Clear all saved family preferences?</span>
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  role="group"
+                  aria-label={t.family.storage.clearSavedProfile}
+                >
+                  <span className="text-sm text-rose-200">
+                    {t.family.storage.clearConfirmation}
+                  </span>
                   <button
                     type="button"
                     onClick={clearSavedProfile}
                     className="rounded-lg bg-rose-500 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-300"
                   >
-                    Confirm clear
+                    {t.family.storage.confirmClear}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmClear(false)}
                     className="rounded-lg border border-slate-600 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
                   >
-                    Cancel
+                    {t.family.form.cancel}
                   </button>
                 </div>
               )}

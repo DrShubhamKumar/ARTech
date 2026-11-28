@@ -1,28 +1,26 @@
 import { Wind } from 'lucide-react';
 import type { PollutantReading } from '../../types/artech';
+import type { TranslationDictionary } from '../../i18n/types';
 
 interface PollutantGridProps {
   pollutants: PollutantReading[];
   timestamp: string | null;
-  title: string;
-  unavailableLabel: string;
+  labels: TranslationDictionary;
 }
 
-export function PollutantGrid({
-  pollutants,
-  timestamp,
-  title,
-  unavailableLabel,
-}: PollutantGridProps) {
+export function PollutantGrid({ pollutants, timestamp, labels }: PollutantGridProps) {
   return (
-    <section aria-label="Pollutant concentrations" className="w-full space-y-3">
+    <section
+      aria-label={labels.dashboard.common.pollutantSectionLabel}
+      className="w-full space-y-3"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-base font-semibold text-white">
           <Wind className="h-4 w-4 text-sky-400" />
-          <span>{title}</span>
+          <span>{labels.dashboard.pollutants.title}</span>
         </h3>
         <span className="text-xs text-slate-400">
-          Open-Meteo Model Estimate {timestamp ? `• ${timestamp}` : ''}
+          {labels.dashboard.pollutants.sourceEstimate} {timestamp ? `• ${timestamp}` : ''}
         </span>
       </div>
 
@@ -38,9 +36,13 @@ export function PollutantGrid({
                 {item.unit}
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">{item.label}</p>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {labels.dashboard.pollutants.names[item.code]}
+            </p>
             <p className="mt-3 text-2xl font-bold text-white">
-              {item.value !== null ? item.value.toFixed(1) : unavailableLabel}
+              {item.value !== null
+                ? item.value.toFixed(1)
+                : labels.dashboard.common.unavailable}
             </p>
           </article>
         ))}

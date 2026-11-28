@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App';
 import { FamilyCardList } from '../../src/components/family/FamilyCardList';
+import { en } from '../../src/i18n/en';
 import { FamilyProfilePage } from '../../src/pages/FamilyProfilePage';
 import type { FamilyProfile } from '../../src/types/artech';
 
@@ -40,6 +41,9 @@ describe('FamilyCardList', () => {
         onEdit={onEdit}
         onDelete={onDelete}
         onAdd={vi.fn()}
+        labels={en.family.cards}
+        ageGroups={en.family.form.ageGroups}
+        sensitivities={en.family.form.sensitivityNames}
       />,
     );
 
@@ -53,7 +57,17 @@ describe('FamilyCardList', () => {
 
   it('shows an empty state and add action', () => {
     const onAdd = vi.fn();
-    render(<FamilyCardList profiles={[]} onEdit={vi.fn()} onDelete={vi.fn()} onAdd={onAdd} />);
+    render(
+      <FamilyCardList
+        profiles={[]}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onAdd={onAdd}
+        labels={en.family.cards}
+        ageGroups={en.family.form.ageGroups}
+        sensitivities={en.family.form.sensitivityNames}
+      />,
+    );
 
     expect(screen.getByText('No family preferences saved')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Family Member' }));
@@ -68,6 +82,9 @@ describe('FamilyCardList', () => {
         onEdit={vi.fn()}
         onDelete={onDelete}
         onAdd={vi.fn()}
+        labels={en.family.cards}
+        ageGroups={en.family.form.ageGroups}
+        sensitivities={en.family.form.sensitivityNames}
       />,
     );
 
@@ -90,14 +107,14 @@ describe('FamilyCardList', () => {
 describe('FamilyProfilePage', () => {
   it('loads stored preferences from localStorage', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(SAVED_PROFILE));
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
 
     expect(await screen.findByText('Child')).toBeInTheDocument();
     expect(screen.getByText('Age group: Senior')).toBeInTheDocument();
   });
 
   it('saves a new profile through the device storage hook', async () => {
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
     await screen.findByText('No family preferences saved');
     fireEvent.click(screen.getByRole('button', { name: 'Add preference' }));
     fireEvent.change(screen.getByLabelText('Optional label'), {
@@ -120,7 +137,7 @@ describe('FamilyProfilePage', () => {
 
   it('edits an existing profile and persists the change', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(SAVED_PROFILE));
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
     await screen.findByText('Child');
     fireEvent.click(screen.getByRole('button', { name: 'Edit Child' }));
     fireEvent.change(screen.getByLabelText('Optional label'), {
@@ -141,7 +158,7 @@ describe('FamilyProfilePage', () => {
   it('deletes only the confirmed profile and clears only the family-profile key', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(SAVED_PROFILE));
     localStorage.setItem('artech:another-setting', '{"kept":true}');
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
     await screen.findByText('Child');
     fireEvent.click(screen.getByRole('button', { name: 'Delete Child' }));
     const childCard = screen.getByText('Child').closest('article') as HTMLElement;
@@ -162,9 +179,9 @@ describe('FamilyProfilePage', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="hi" />);
 
-    expect(await screen.findByText('Saved profile storage could not be read or updated.')).toBeInTheDocument();
+    expect(await screen.findByText('सहेजी गई प्रोफ़ाइल पढ़ी या अपडेट नहीं की जा सकी।')).toBeInTheDocument();
     expect(screen.queryByText('No family preferences saved')).not.toBeInTheDocument();
   });
 
@@ -173,7 +190,7 @@ describe('FamilyProfilePage', () => {
       PROFILE_KEY,
       JSON.stringify({ members: [{ id: 'member-1', unexpected: true }] }),
     );
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Saved profile storage could not be read or updated.',
@@ -182,7 +199,7 @@ describe('FamilyProfilePage', () => {
   });
 
   it('keeps form data visible and reports a failed save without showing success', async () => {
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
     await screen.findByText('No family preferences saved');
     fireEvent.click(screen.getByRole('button', { name: 'Add preference' }));
     fireEvent.change(screen.getByLabelText('Optional label'), {
@@ -208,7 +225,7 @@ describe('FamilyProfilePage', () => {
       members: [{ id: 'local-member', label: 'Persistent profile' }],
     }));
     sessionStorage.setItem(PROFILE_KEY, JSON.stringify(destinationProfile));
-    render(<FamilyProfilePage />);
+    render(<FamilyProfilePage lang="en" />);
     await screen.findByText('Persistent profile');
 
     fireEvent.change(screen.getByLabelText('Profile storage'), {
@@ -224,7 +241,7 @@ describe('FamilyProfilePage', () => {
     ]);
   });
 
-  it('keeps App dashboard navigation and the language toggle available', async () => {
+  it('keeps App dashboard navigation and the language selector available', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ exactMatches: [] }), { status: 200 }),
     );
@@ -234,7 +251,9 @@ describe('FamilyProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Family Profile' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
     expect(await screen.findByLabelText('Search Indian city or town')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'हिंदी' }));
-    expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Select language' }), {
+      target: { value: 'hi' },
+    });
+    expect(screen.getByRole('combobox', { name: 'भाषा चुनें' })).toHaveValue('hi');
   });
 });

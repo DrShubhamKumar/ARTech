@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { AiConsent } from '../../types/artech';
+import type { TranslationDictionary } from '../../i18n/types';
 
 type ConsentChoice = Exclude<AiConsent, 'unset'>;
 
@@ -8,6 +9,7 @@ interface AiConsentModalProps {
   error?: string | null;
   onChoose: (choice: ConsentChoice) => boolean;
   onClose: () => void;
+  labels: TranslationDictionary['privacy']['modal'];
 }
 
 export function AiConsentModal({
@@ -15,6 +17,7 @@ export function AiConsentModal({
   error = null,
   onChoose,
   onClose,
+  labels,
 }: AiConsentModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -71,10 +74,10 @@ export function AiConsentModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
-              Privacy information
+              {labels.eyebrow}
             </p>
             <h2 id="ai-consent-title" className="mt-2 text-xl font-bold text-white sm:text-2xl">
-              Your family preferences and AI
+              {labels.title}
             </h2>
           </div>
           <button
@@ -83,7 +86,7 @@ export function AiConsentModal({
             onClick={onClose}
             className="shrink-0 rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           >
-            Close
+            {labels.close}
           </button>
         </div>
 
@@ -91,25 +94,15 @@ export function AiConsentModal({
           id="ai-consent-description"
           className="mt-5 space-y-3 text-sm leading-6 text-slate-300"
         >
-          <p>Family preferences currently stay on this device.</p>
-          <p>
-            This stage does not send any family information to Google Gemini or any other service.
-            No profile data is sent automatically.
-          </p>
-          <p>
-            If a future AI feature is added, selected age-group and general sensitivity preferences
-            may be shared with Google Gemini only if you explicitly allow it. You can change or
-            withdraw your choice later.
-          </p>
-          <p>
-            AQI-only mode does not share family preferences. It keeps the AQI experience separate
-            from your family profile.
-          </p>
+          <p>{labels.familyLocal}</p>
+          <p>{labels.noSendingNow}</p>
+          <p>{labels.futureSharing}</p>
+          <p>{labels.aqiOnlyExplanation}</p>
         </div>
 
         {error && (
           <p role="alert" className="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
-            Your choice was not saved: {error}
+            {labels.saveFailed} {error}
           </p>
         )}
 
@@ -119,19 +112,18 @@ export function AiConsentModal({
             onClick={() => choose('allow_ai')}
             className="rounded-xl bg-emerald-400 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-300 focus:ring-offset-2 focus:ring-offset-slate-900"
           >
-            Allow for AI
+            {labels.allowButton}
           </button>
           <button
             type="button"
             onClick={() => choose('aqi_only')}
             className="rounded-xl border border-slate-600 bg-slate-800 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:ring-offset-2 focus:ring-offset-slate-900"
           >
-            Use AQI-Only (No Profile Shared)
+            {labels.aqiOnlyButton}
           </button>
         </div>
         <p className="mt-3 text-xs leading-5 text-slate-400">
-          Neither option sends information now. These choices only save your preference for a
-          possible future AI feature.
+          {labels.footer}
         </p>
       </div>
     </div>

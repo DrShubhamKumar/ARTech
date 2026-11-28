@@ -8,24 +8,31 @@ import {
   IndiaLocationSearch,
   type SelectedLocationPayload,
 } from '../components/location/IndiaLocationSearch';
-import { en } from '../i18n/en';
-import { hi } from '../i18n/hi';
+import { useTranslation } from '../hooks/useTranslation';
+import type { Language } from '../i18n/types';
 import { fetchAirQuality, searchIndianCities } from '../services/apiClient';
 import type { AirQualityReport } from '../types/artech';
 
 interface DashboardPageProps {
-  lang: 'en' | 'hi';
+  lang: Language;
 }
 
+type DashboardError = 'initialLocationError' | 'aqiLoadFailed';
+
 export function DashboardPage({ lang }: DashboardPageProps) {
-  const t = lang === 'hi' ? hi : en;
+  const t = useTranslation(lang);
 
   const [selected, setSelected] = useState<SelectedLocationPayload | null>(null);
   const [report, setReport] = useState<AirQualityReport | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<DashboardError | null>(null);
   const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
   const latestRequestId = useRef(0);
+  const selectedMatchLabels = {
+    exact: t.location.selected.exactMatch,
+    recovered: t.location.selected.recoveredMatch,
+    similar: t.location.selected.similarMatch,
+  };
 
   const loadAqiForPlace = useCallback(async (place: SelectedLocationPayload) => {
     const requestId = ++latestRequestId.current;
@@ -38,9 +45,9 @@ export function DashboardPage({ lang }: DashboardPageProps) {
       if (requestId === latestRequestId.current) {
         setReport(data);
       }
-    } catch (err) {
+    } catch {
       if (requestId === latestRequestId.current) {
-        setError(err instanceof Error ? err.message : 'Unable to fetch air quality data.');
+        setError('aqiLoadFailed');
       }
     } finally {
       if (requestId === latestRequestId.current) {
@@ -61,7 +68,7 @@ export function DashboardPage({ lang }: DashboardPageProps) {
         if (!active || latestRequestId.current > 0) return;
         if (!firstExact) {
           setLoading(false);
-          setError('Search for any Indian city above to view live air quality model estimates.');
+          setError('initialLocationError');
           return;
         }
         await loadAqiForPlace({
@@ -75,10 +82,10 @@ export function DashboardPage({ lang }: DashboardPageProps) {
           locationSource: firstExact.source,
           sourceType: 'search',
         });
-      } catch (err) {
+      } catch {
         if (active && latestRequestId.current === 0) {
           setLoading(false);
-          setError(err instanceof Error ? err.message : 'Unable to load initial Indian location.');
+          setError('initialLocationError');
         }
       }
     }
@@ -92,8 +99,7 @@ export function DashboardPage({ lang }: DashboardPageProps) {
   return (
     <div className="w-full space-y-6">
       <IndiaLocationSearch
-        lang={lang}
-        labels={t}
+        labels={t.location}
         onSearchStart={(searched) => setSearchedQuery(searched)}
         onSelectLocation={(place) => {
           void loadAqiForPlace(place);
@@ -104,25 +110,29 @@ export function DashboardPage({ lang }: DashboardPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3.5 py-2 text-xs">
           {searchedQuery && (
             <span className="text-slate-400">
-              Searched: <span className="font-medium text-slate-200">{searchedQuery}</span>
+              {t.location.selected.searched}{' '}
+              <span className="font-medium text-slate-200">{searchedQuery}</span>
             </span>
           )}
           {selected && (
             <span className="text-slate-400">
-              Dashboard selected:{' '}
+              {t.location.selected.dashboardSelected}{' '}
               <span className="font-medium text-slate-200">
-                {[selected.name, selected.subdistrict, selected.district, selected.state]
+                {[
+                  selected.sourceType === 'gps'
+                    ? t.location.selected.currentGpsLocation
+                    : selected.name,
+                  selected.subdistrict,
+                  selected.district,
+                  selected.state,
+                ]
                   .filter((value, index, values) => value && values.indexOf(value) === index)
                   .join(', ')}{' '}
                 ({selected.lat.toFixed(4)}°N, {selected.lon.toFixed(4)}°E)
               </span>
               {selected.matchType && (
-                <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
-                  {selected.matchType === 'exact'
-                    ? 'Exact match'
-                    : selected.matchType === 'recovered'
-                      ? 'Recovered spelling'
-                      : 'Similar match'}
+                <span className="ms-2 rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                  {selectedMatchLabels[selected.matchType]}
                 </span>
               )}
             </span>
@@ -132,7 +142,7 @@ export function DashboardPage({ lang }: DashboardPageProps) {
 
       {loading && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-sm text-slate-300">
-          {t.loadingAqi}
+          {t.dashboard.common.loadingAqi}
         </div>
       )}
 
@@ -143,7 +153,7 @@ export function DashboardPage({ lang }: DashboardPageProps) {
         >
           <div className="flex items-start gap-3">
             <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
-            <span>{error}</span>
+            <span>{t.dashboard.common[error]}</span>
           </div>
           {selected && (
             <button
@@ -154,7 +164,7 @@ export function DashboardPage({ lang }: DashboardPageProps) {
               className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500/30"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              {t.retry}
+              {t.dashboard.common.retry}
             </button>
           )}
         </div>
@@ -163,20 +173,13 @@ export function DashboardPage({ lang }: DashboardPageProps) {
       {!loading && !error && report && (
         <div className="space-y-6">
           <ModelDisclosureBanner report={report} labels={t} />
-          <AqiSummaryCards report={report} lang={lang} labels={t} />
+          <AqiSummaryCards report={report} labels={t} />
           <PollutantGrid
             pollutants={report.pollutants}
             timestamp={report.metadata.timestamp}
-            title={t.pollutantsTitle}
-            unavailableLabel={t.unavailableValue}
+            labels={t}
           />
-          <HourlyForecastChart
-            forecast={report.hourlyForecast}
-            title={t.forecastTitle}
-            forecastBadge={t.forecastBadge}
-            metricParticulateLabel={t.metricParticulate}
-            metricIndicesLabel={t.metricIndices}
-          />
+          <HourlyForecastChart forecast={report.hourlyForecast} labels={t} />
         </div>
       )}
     </div>
