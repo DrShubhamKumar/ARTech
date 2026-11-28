@@ -11,3 +11,148 @@
     padding: 0;
   }
 }
+
+@layer components {
+  .ai-chat-markdown {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: #e2e8f0;
+  }
+
+  .ai-chat-markdown > :first-child {
+    margin-top: 0;
+  }
+
+  .ai-chat-markdown > :last-child {
+    margin-bottom: 0;
+  }
+
+  .ai-chat-markdown h1,
+  .ai-chat-markdown h2,
+  .ai-chat-markdown h3,
+  .ai-chat-markdown h4 {
+    margin-block: 1.1rem 0.5rem;
+    color: #f8fafc;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .ai-chat-markdown h1 {
+    font-size: 1.5rem;
+  }
+
+  .ai-chat-markdown h2 {
+    font-size: 1.3rem;
+  }
+
+  .ai-chat-markdown h3 {
+    font-size: 1.15rem;
+  }
+
+  .ai-chat-markdown h4 {
+    font-size: 1rem;
+  }
+
+  .ai-chat-markdown p,
+  .ai-chat-markdown ul,
+  .ai-chat-markdown ol,
+  .ai-chat-markdown blockquote,
+  .ai-chat-markdown pre {
+    margin-block: 0.75rem;
+  }
+
+  .ai-chat-markdown ul,
+  .ai-chat-markdown ol {
+    padding-inline-start: 1.5rem;
+  }
+
+  .ai-chat-markdown ul {
+    list-style: disc;
+  }
+
+  .ai-chat-markdown ol {
+    list-style: decimal;
+  }
+
+  .ai-chat-markdown li + li {
+    margin-top: 0.25rem;
+  }
+
+  .ai-chat-markdown blockquote {
+    border-inline-start: 3px solid #34d399;
+    padding-inline-start: 0.875rem;
+    color: #cbd5e1;
+  }
+
+  .ai-chat-markdown hr {
+    margin-block: 1rem;
+    border: 0;
+    border-top: 1px solid #334155;
+  }
+
+  .ai-chat-markdown code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.875em;
+  }
+
+  .ai-chat-markdown :not(pre) > code {
+    border-radius: 0.25rem;
+    background: rgb(15 23 42 / 85%);
+    padding: 0.125rem 0.3rem;
+    color: #a7f3d0;
+  }
+
+  .ai-chat-markdown pre {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid #334155;
+    border-radius: 0.75rem;
+    background: #0f172a;
+    padding: 0.75rem 1rem;
+    color: #e2e8f0;
+    direction: ltr;
+    text-align: left;
+  }
+
+  .ai-chat-markdown pre code {
+    font-size: 0.8125rem;
+  }
+
+  .ai-chat-markdown a {
+    color: #6ee7b7;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 600px) {
+  .chat-header {
+    padding-block: 0.5rem;
+  }
+
+  .chat-header p {
+    display: none;
+  }
+
+  .app-shell:has(.ai-chat-input:focus) .app-brand {
+    display: none;
+  }
+
+  .ai-chat-composer {
+    padding: 0.5rem 0.625rem calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  .ai-chat-composer > p {
+    margin-bottom: 0.25rem;
+    font-size: 0.625rem;
+    line-height: 0.875rem;
+  }
+
+  .ai-chat-composer textarea {
+    height: 2.5rem;
+    min-height: 0;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+}
