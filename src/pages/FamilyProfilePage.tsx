@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FamilyCardList } from '../components/family/FamilyCardList';
 import { FamilyForm } from '../components/family/FamilyForm';
+import { AiConsentModal } from '../components/privacy/AiConsentModal';
 import { useDeviceStorage } from '../hooks/useDeviceStorage';
 import type {
+  AiConsent,
   FamilyAgeGroup,
   FamilyMemberPreference,
   FamilyProfile,
@@ -11,11 +13,16 @@ import type {
 } from '../types/artech';
 
 const FAMILY_PROFILE_STORAGE_KEY = 'family-profile';
+const AI_CONSENT_STORAGE_KEY = 'ai-consent';
 const EMPTY_PROFILE: FamilyProfile = { members: [] };
 const AGE_GROUPS = new Set<FamilyAgeGroup>(['child', 'adult', 'senior']);
 const SENSITIVITIES = new Set<FamilySensitivity>(['respiratory', 'heart']);
 const PROFILE_FIELDS = new Set(['members']);
 const MEMBER_FIELDS = new Set(['id', 'label', 'ageGroup', 'sensitivities']);
+
+function isAiConsent(value: unknown): value is AiConsent {
+  return value === 'unset' || value === 'allow_ai' || value === 'aqi_only';
+}
 
 function isFamilyMemberPreference(value: unknown): value is FamilyMemberPreference {
   if (typeof value !== 'object' || value === null || !('id' in value)) return false;
@@ -81,6 +88,11 @@ export function FamilyProfilePage() {
     mode: 'session',
     validate: isFamilyProfile,
   });
+  const consentStorage = useDeviceStorage<AiConsent>({
+    key: AI_CONSENT_STORAGE_KEY,
+    mode: 'local',
+    validate: isAiConsent,
+  });
 
   const [mode, setMode] = useState<ProfileStorageMode>('local');
   const [profile, setProfile] = useState<FamilyProfile>(EMPTY_PROFILE);
@@ -90,8 +102,15 @@ export function FamilyProfilePage() {
   const [editing, setEditing] = useState<FamilyMemberPreference | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [consent, setConsent] = useState<AiConsent>('unset');
+  const [consentLoading, setConsentLoading] = useState(true);
+  const [consentError, setConsentError] = useState<string | null>(null);
+  const [consentNotice, setConsentNotice] = useState<string | null>(null);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [confirmConsentReset, setConfirmConsentReset] = useState(false);
 
   const localRead = localStorage.read;
+  const consentRead = consentStorage.read;
   useEffect(() => {
     const result = localRead();
     if (result.ok) {
@@ -102,6 +121,18 @@ export function FamilyProfilePage() {
     }
     setLoading(false);
   }, [localRead]);
+
+  useEffect(() => {
+    const result = consentRead();
+    if (result.ok) {
+      setConsent(result.value ?? 'unset');
+      setConsentError(null);
+    } else {
+      setConsent('unset');
+      setConsentError(result.error);
+    }
+    setConsentLoading(false);
+  }, [consentRead]);
 
   const persist = useCallback(
     (nextProfile: FamilyProfile): boolean => {
@@ -180,6 +211,42 @@ export function FamilyProfilePage() {
     } else {
       setStorageError(result.error);
     }
+  }
+
+  function saveConsent(choice: Exclude<AiConsent, 'unset'>): boolean {
+    const result = consentStorage.write(choice);
+    if (!result.ok) {
+      setConsentError(result.error);
+      setConsentNotice(null);
+      return false;
+    }
+    setConsent(choice);
+    setConsentError(null);
+    setConsentNotice(
+      choice === 'allow_ai'
+        ? 'AI permission is saved for possible future features. Nothing is sent now.'
+        : 'AQI-only mode is saved. Family preferences are not shared.',
+    );
+    return true;
+  }
+
+  function withdrawAiPermission() {
+    if (saveConsent('aqi_only')) {
+      setConsentNotice('AI permission withdrawn. AQI-only mode is now active.');
+    }
+  }
+
+  function resetConsentChoice() {
+    const result = consentStorage.remove();
+    if (!result.ok) {
+      setConsentError(result.error);
+      setConsentNotice(null);
+      return;
+    }
+    setConsent('unset');
+    setConsentError(null);
+    setConsentNotice('The saved consent choice was reset. No AI permission is active.');
+    setConfirmConsentReset(false);
   }
 
   function switchStorageMode(nextMode: ProfileStorageMode) {
@@ -277,6 +344,120 @@ export function FamilyProfilePage() {
           <option value="session">Session only</option>
         </select>
       </section>
+
+      <section
+        aria-labelledby="privacy-center-title"
+        className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5"
+      >
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">
+            Privacy center
+          </p>
+          <h2 id="privacy-center-title" className="mt-1 text-lg font-semibold text-white">
+            AI privacy and consent
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-400">
+            Your family preferences stay on this device. This stage does not send profile
+            information to Google Gemini or any other service.
+          </p>
+        </div>
+
+        {consentLoading ? (
+          <p role="status" className="text-sm text-slate-300">
+            Loading saved privacy choice…
+          </p>
+        ) : (
+          <>
+            <p className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-sm text-slate-200">
+              Current status:{' '}
+              <strong>
+                {consent === 'allow_ai'
+                  ? 'AI permission enabled'
+                  : consent === 'aqi_only'
+                    ? 'AQI-only mode enabled'
+                    : 'Consent not selected'}
+              </strong>
+            </p>
+            {consentError && (
+              <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
+                The saved privacy choice could not be read or updated. No AI permission is active.
+                <span className="mt-1 block text-rose-200/80">{consentError}</span>
+              </div>
+            )}
+            {consentNotice && !consentError && (
+              <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+                {consentNotice}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setConsentModalOpen(true)}
+                className="rounded-xl border border-slate-600 px-3.5 py-2 text-sm font-medium text-slate-100 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              >
+                Review privacy information
+              </button>
+              <button
+                type="button"
+                onClick={() => setConsentModalOpen(true)}
+                className="rounded-xl bg-sky-400 px-3.5 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-300"
+              >
+                {consent === 'unset' ? 'Choose consent' : 'Change consent'}
+              </button>
+              {consent === 'allow_ai' && (
+                <button
+                  type="button"
+                  onClick={withdrawAiPermission}
+                  className="rounded-xl border border-amber-500/50 px-3.5 py-2 text-sm font-medium text-amber-100 hover:bg-amber-500/10 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                >
+                  Withdraw AI permission
+                </button>
+              )}
+              {(consent !== 'unset' || consentError) && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmConsentReset(true)}
+                  className="rounded-xl border border-slate-700 px-3.5 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+                >
+                  Reset saved consent choice
+                </button>
+              )}
+            </div>
+            {confirmConsentReset && (
+              <div
+                role="group"
+                aria-label="Confirm reset consent"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3"
+              >
+                <span className="text-sm text-amber-100">
+                  Reset only the saved consent choice? Family preferences will remain.
+                </span>
+                <button
+                  type="button"
+                  onClick={resetConsentChoice}
+                  className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-200"
+                >
+                  Confirm reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmConsentReset(false)}
+                  className="rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <AiConsentModal
+        open={consentModalOpen}
+        error={consentError}
+        onChoose={saveConsent}
+        onClose={() => setConsentModalOpen(false)}
+      />
 
       {storageError && (
         <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">

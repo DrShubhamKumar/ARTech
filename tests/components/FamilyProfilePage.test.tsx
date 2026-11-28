@@ -164,9 +164,7 @@ describe('FamilyProfilePage', () => {
     });
     render(<FamilyProfilePage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Saved profile storage could not be read or updated.',
-    );
+    expect(await screen.findByText('Saved profile storage could not be read or updated.')).toBeInTheDocument();
     expect(screen.queryByText('No family preferences saved')).not.toBeInTheDocument();
   });
 
