@@ -3,9 +3,12 @@ import { Activity, Languages } from 'lucide-react';
 import { en } from './i18n/en';
 import { hi } from './i18n/hi';
 import { DashboardPage } from './pages/DashboardPage';
+import { FamilyProfilePage } from './pages/FamilyProfilePage';
 
 export function App() {
   const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [page, setPage] = useState<'dashboard' | 'family'>('dashboard');
+  const [familyProfileVisited, setFamilyProfileVisited] = useState(false);
   const t = lang === 'hi' ? hi : en;
 
   return (
@@ -23,6 +26,35 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <nav aria-label="Main navigation" className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-current={page === 'dashboard' ? 'page' : undefined}
+                onClick={() => setPage('dashboard')}
+                className={`rounded-xl px-3 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                  page === 'dashboard'
+                    ? 'bg-emerald-500/15 text-emerald-200'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                Dashboard
+              </button>
+              <button
+                type="button"
+                aria-current={page === 'family' ? 'page' : undefined}
+                onClick={() => {
+                  setFamilyProfileVisited(true);
+                  setPage('family');
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-emerald-400 ${
+                  page === 'family'
+                    ? 'bg-emerald-500/15 text-emerald-200'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                Family Profile
+              </button>
+            </nav>
             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
               {t.stageBadge}
             </span>
@@ -39,7 +71,14 @@ export function App() {
       </header>
 
       <main className="mx-auto w-full max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8">
-        <DashboardPage lang={lang} />
+        <div hidden={page !== 'dashboard'}>
+          <DashboardPage lang={lang} />
+        </div>
+        {familyProfileVisited && (
+          <div hidden={page !== 'family'}>
+            <FamilyProfilePage />
+          </div>
+        )}
       </main>
     </div>
   );

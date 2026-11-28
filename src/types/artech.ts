@@ -3,6 +3,8 @@ export type FamilyAgeGroup = 'child' | 'adult' | 'senior';
 export type FamilySensitivity = 'respiratory' | 'heart';
 
 export interface FamilyMemberPreference {
+  id: string;
+  label?: string;
   ageGroup?: FamilyAgeGroup;
   sensitivities?: FamilySensitivity[];
 }
