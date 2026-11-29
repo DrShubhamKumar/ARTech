@@ -110,6 +110,21 @@ describe('App language selection', () => {
     expect(screen.getByText('AI গোপনীয়তা ও সম্মতি')).toBeInTheDocument();
   });
 
+  it('adds the translated assistant navigation without removing existing pages', () => {
+    render(<App />);
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'ur' },
+    });
+
+    expect(screen.getByRole('button', { name: 'ڈیش بورڈ' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'خاندانی پروفائل' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'AI معاون' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'ARTech AI' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'آج میں آپ کی کیا مدد کر سکتا ہوں؟' }),
+    ).toBeInTheDocument();
+  });
+
   it('does not make network requests to switch languages', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     render(<App />);

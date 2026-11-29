@@ -3,6 +3,7 @@ import type {
   FamilySensitivity,
   PollutantReading,
 } from '../types/artech';
+import type { AiChatErrorCode } from '../services/aiChatClient';
 
 export type Language =
   | 'en'
@@ -31,6 +32,27 @@ export interface TranslationDictionary {
     mainNavigation: string;
     dashboardNavigation: string;
     familyNavigation: string;
+    assistantNavigation: string;
+  };
+  chat: {
+    title: string;
+    subtitle: string;
+    assistantName: string;
+    userName: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    suggestedQuestionsTitle: string;
+    suggestions: readonly [string, string, string, string];
+    suggestionLabels: readonly [string, string, string, string];
+    inputLabel: string;
+    placeholder: string;
+    send: string;
+    sending: string;
+    retry: string;
+    currentDataNotice: string;
+    characterCount: string;
+    errorTitle: string;
+    errors: Record<AiChatErrorCode, string>;
   };
   location: {
     search: {

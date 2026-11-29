@@ -5,15 +5,21 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { loadEnv, type AppEnv } from './config/env.js';
+import { createAiChatRouter } from './routes/aiChat.js';
 import { createAqiRouter } from './routes/aqi.js';
 import { createCitiesRouter } from './routes/cities.js';
 import { createHealthRouter } from './routes/health.js';
+import {
+  createGeminiService,
+  type GeminiService,
+} from './services/geminiService.js';
 
 export interface CreateAppOptions {
   config?: AppEnv;
   serveStatic?: boolean;
   staticDir?: string;
   fetchFn?: typeof fetch;
+  geminiService?: GeminiService;
 }
 
 class CorsOriginError extends Error {
@@ -27,6 +33,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   const config = options.config ?? loadEnv();
   const serveStatic = options.serveStatic ?? config.nodeEnv === 'production';
   const staticDir = options.staticDir ?? path.resolve(process.cwd(), 'dist');
+  const geminiService = options.geminiService ?? createGeminiService(config);
 
   const app = express();
 
@@ -61,9 +68,21 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   });
   app.use('/api', apiLimiter);
 
+  // The default MemoryStore is process-local; multi-instance deployments need a shared store.
+  const aiChatLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({ error: 'rate_limited' });
+    },
+  });
+
   app.use('/api/health', createHealthRouter(config));
   app.use('/api/cities', createCitiesRouter(options.fetchFn, config));
   app.use('/api/aqi', createAqiRouter(options.fetchFn));
+  app.use('/api/ai/chat', aiChatLimiter, createAiChatRouter(geminiService));
 
   // Ensure unknown API endpoints always return JSON 404 rather than HTML fallback.
   app.use('/api', (_req, res) => {
