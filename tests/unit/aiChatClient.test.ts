@@ -3,6 +3,7 @@ import {
   AiChatClientError,
   sendAiChatMessage,
 } from '../../src/services/aiChatClient';
+import type { AiChatAqiContext } from '../../src/types/aiChat';
 
 describe('AI chat API client', () => {
   it('posts only the message and selected language to the same-origin endpoint', async () => {
@@ -22,6 +23,41 @@ describe('AI chat API client', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: 'What is AQI?', language: 'ur' }),
+    });
+  });
+
+  it('includes only the supplied minimized AQI context when present', async () => {
+    const aqiContext: AiChatAqiContext = {
+      locationLabel: 'New Delhi',
+      indices: {
+        usAqi: { value: 88, category: 'Moderate', unit: 'USAQI' },
+        europeanAqi: { value: null, category: null, unit: 'EAQI' },
+      },
+      pollutants: [{ code: 'pm2_5', value: 17.4, unit: 'µg/m³' }],
+      timestamp: '2026-11-29T13:00',
+      timezone: 'Asia/Kolkata',
+      source: 'Open-Meteo Air Quality API (Atmospheric Model)',
+      dataType: 'model_estimate',
+    };
+    const fetchFn = vi.fn(async () =>
+      new Response(JSON.stringify({ reply: 'Current model estimate noted.' }), {
+        status: 200,
+      }),
+    );
+
+    await sendAiChatMessage(
+      { message: 'What does this reading mean?', language: 'en', aqiContext },
+      fetchFn as unknown as typeof fetch,
+    );
+
+    expect(fetchFn).toHaveBeenCalledWith('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'What does this reading mean?',
+        language: 'en',
+        aqiContext,
+      }),
     });
   });
 

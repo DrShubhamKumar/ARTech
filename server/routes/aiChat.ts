@@ -18,11 +18,18 @@ export function createAiChatRouter(geminiService: GeminiService): Router {
 
     let result: Awaited<ReturnType<GeminiService['generateReply']>>;
     try {
-      result = await geminiService.generateReply(
-        parsed.data.message,
-        parsed.data.language,
-        correlationId,
-      );
+      result = parsed.data.aqiContext
+        ? await geminiService.generateReply(
+            parsed.data.message,
+            parsed.data.language,
+            correlationId,
+            parsed.data.aqiContext,
+          )
+        : await geminiService.generateReply(
+            parsed.data.message,
+            parsed.data.language,
+            correlationId,
+          );
     } catch {
       res.status(502).json({ error: 'provider_error' });
       return;
@@ -40,6 +47,7 @@ export function createAiChatRouter(geminiService: GeminiService): Router {
         res.status(504).json({ error: 'timeout' });
         return;
       case 'empty_response':
+      case 'incomplete_response':
       case 'provider_error':
         res.status(502).json({ error: 'provider_error' });
     }

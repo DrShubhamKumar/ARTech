@@ -8,6 +8,7 @@ afterEach(() => {
   window.localStorage.removeItem('artech:family-profile');
   window.localStorage.removeItem('artech:ai-consent');
   window.localStorage.removeItem('artech:language');
+  window.sessionStorage.removeItem('artech:page');
 });
 
 const SAMPLE_DELHI_CITY = {

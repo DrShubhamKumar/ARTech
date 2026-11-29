@@ -4,6 +4,7 @@ import type {
   PollutantReading,
 } from '../types/artech';
 import type { AiChatErrorCode } from '../services/aiChatClient';
+import type { AiConversationStorageError } from '../types/aiChat';
 
 export type Language =
   | 'en'
@@ -39,6 +40,12 @@ export interface TranslationDictionary {
     subtitle: string;
     assistantName: string;
     userName: string;
+    newChat: string;
+    showHistory: string;
+    hideHistory: string;
+    historyTitle: string;
+    emptyHistory: string;
+    storageErrors: Record<AiConversationStorageError, string>;
     emptyTitle: string;
     emptyDescription: string;
     suggestedQuestionsTitle: string;
@@ -50,6 +57,7 @@ export interface TranslationDictionary {
     sending: string;
     retry: string;
     currentDataNotice: string;
+    aqiContextNotice: string;
     characterCount: string;
     errorTitle: string;
     errors: Record<AiChatErrorCode, string>;

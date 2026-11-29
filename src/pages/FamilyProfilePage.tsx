@@ -4,6 +4,7 @@ import { FamilyForm } from '../components/family/FamilyForm';
 import { AiConsentModal } from '../components/privacy/AiConsentModal';
 import { useDeviceStorage } from '../hooks/useDeviceStorage';
 import { useTranslation } from '../hooks/useTranslation';
+import { AI_CONSENT_STORAGE_KEY, isAiConsent } from '../services/aiConsent';
 import type {
   AiConsent,
   FamilyAgeGroup,
@@ -15,7 +16,6 @@ import type {
 import type { Language, TranslationDictionary } from '../i18n/types';
 
 const FAMILY_PROFILE_STORAGE_KEY = 'family-profile';
-const AI_CONSENT_STORAGE_KEY = 'ai-consent';
 const EMPTY_PROFILE: FamilyProfile = { members: [] };
 type FamilyNotice = 'saved' | 'cleared' | 'modeChanged' | 'merged';
 type PrivacyNotice = 'allowSaved' | 'aqiOnlySaved' | 'withdrawn' | 'reset';
@@ -23,10 +23,6 @@ const AGE_GROUPS = new Set<FamilyAgeGroup>(['child', 'adult', 'senior']);
 const SENSITIVITIES = new Set<FamilySensitivity>(['respiratory', 'heart']);
 const PROFILE_FIELDS = new Set(['members']);
 const MEMBER_FIELDS = new Set(['id', 'label', 'ageGroup', 'sensitivities']);
-
-function isAiConsent(value: unknown): value is AiConsent {
-  return value === 'unset' || value === 'allow_ai' || value === 'aqi_only';
-}
 
 function isFamilyMemberPreference(value: unknown): value is FamilyMemberPreference {
   if (typeof value !== 'object' || value === null || !('id' in value)) return false;
@@ -117,7 +113,13 @@ function mergeProfiles(
   return { members: [...byId.values()] };
 }
 
-export function FamilyProfilePage({ lang }: { lang: Language }) {
+export function FamilyProfilePage({
+  lang,
+  onConsentChange,
+}: {
+  lang: Language;
+  onConsentChange?: (consent: AiConsent) => void;
+}) {
   const t = useTranslation(lang);
   const localStorage = useDeviceStorage<FamilyProfile>({
     key: FAMILY_PROFILE_STORAGE_KEY,
@@ -165,15 +167,17 @@ export function FamilyProfilePage({ lang }: { lang: Language }) {
 
   useEffect(() => {
     const result = consentRead();
+    const savedConsent = result.ok ? result.value ?? 'unset' : 'unset';
     if (result.ok) {
-      setConsent(result.value ?? 'unset');
+      setConsent(savedConsent);
       setConsentError(null);
     } else {
-      setConsent('unset');
+      setConsent(savedConsent);
       setConsentError(result.error);
     }
+    onConsentChange?.(savedConsent);
     setConsentLoading(false);
-  }, [consentRead]);
+  }, [consentRead, onConsentChange]);
 
   const persist = useCallback(
     (nextProfile: FamilyProfile): boolean => {
@@ -262,6 +266,7 @@ export function FamilyProfilePage({ lang }: { lang: Language }) {
       return false;
     }
     setConsent(choice);
+    onConsentChange?.(choice);
     setConsentError(null);
     setConsentNotice(choice === 'allow_ai' ? 'allowSaved' : 'aqiOnlySaved');
     return true;
@@ -281,6 +286,7 @@ export function FamilyProfilePage({ lang }: { lang: Language }) {
       return;
     }
     setConsent('unset');
+    onConsentChange?.('unset');
     setConsentError(null);
     setConsentNotice('reset');
     setConfirmConsentReset(false);

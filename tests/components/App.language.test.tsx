@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App';
 import { useTranslation } from '../../src/hooks/useTranslation';
@@ -26,6 +26,8 @@ vi.mock('../../src/pages/FamilyProfilePage', () => ({
 afterEach(() => {
   cleanup();
   localStorage.removeItem('artech:language');
+  localStorage.removeItem('artech:ai-active-workspace');
+  sessionStorage.removeItem('artech:page');
   document.documentElement.lang = 'en';
   document.documentElement.dir = 'ltr';
   document.title = 'ARTech — Urban Air Quality Assistant';
@@ -85,6 +87,74 @@ describe('App language selection', () => {
     render(<App />);
     expect(screen.getByRole('combobox')).toHaveValue('gu');
     expect(screen.getByText('24 કલાકની કલાકદીઠ મોડેલ આગાહી')).toBeInTheDocument();
+  });
+
+  it('restores the AI Assistant page after a remount', async () => {
+    const firstRender = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }));
+    await waitFor(() => {
+      expect(sessionStorage.getItem('artech:page')).toBe('assistant');
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'ARTech AI' })).toBeInTheDocument();
+    firstRender.unmount();
+
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: 'AI Assistant' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'ARTech AI' })).toBeInTheDocument();
+  });
+
+  it('restores Dashboard when Dashboard was the last selected page', () => {
+    sessionStorage.setItem('artech:page', 'dashboard');
+
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByText('24-Hour Hourly Model Forecast')).toBeInTheDocument();
+  });
+
+  it('defaults to Dashboard when no page preference is stored', async () => {
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await waitFor(() => {
+      expect(sessionStorage.getItem('artech:page')).toBe('dashboard');
+    });
+  });
+
+  it('defaults to Dashboard and replaces an invalid stored page', async () => {
+    sessionStorage.setItem('artech:page', 'unknown-page');
+
+    render(<App />);
+
+    expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await waitFor(() => {
+      expect(sessionStorage.getItem('artech:page')).toBe('dashboard');
+    });
+  });
+
+  it('keeps the visited AI Assistant mounted while navigating between pages', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }));
+    const messageInput = screen.getByLabelText('Your question');
+    fireEvent.change(messageInput, { target: { value: 'Keep this draft' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AI Assistant' }));
+
+    expect(screen.getByLabelText('Your question')).toHaveValue('Keep this draft');
   });
 
   it('falls back to English for an invalid saved language', () => {

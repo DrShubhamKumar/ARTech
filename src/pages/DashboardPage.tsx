@@ -15,11 +15,12 @@ import type { AirQualityReport } from '../types/artech';
 
 interface DashboardPageProps {
   lang: Language;
+  onReportChange?: (report: AirQualityReport | null) => void;
 }
 
 type DashboardError = 'initialLocationError' | 'aqiLoadFailed';
 
-export function DashboardPage({ lang }: DashboardPageProps) {
+export function DashboardPage({ lang, onReportChange }: DashboardPageProps) {
   const t = useTranslation(lang);
 
   const [selected, setSelected] = useState<SelectedLocationPayload | null>(null);
@@ -38,12 +39,14 @@ export function DashboardPage({ lang }: DashboardPageProps) {
     const requestId = ++latestRequestId.current;
     setSelected(place);
     setReport(null);
+    onReportChange?.(null);
     setLoading(true);
     setError(null);
     try {
       const data = await fetchAirQuality(place);
       if (requestId === latestRequestId.current) {
         setReport(data);
+        onReportChange?.(data);
       }
     } catch {
       if (requestId === latestRequestId.current) {
@@ -54,7 +57,7 @@ export function DashboardPage({ lang }: DashboardPageProps) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [onReportChange]);
 
   useEffect(() => {
     let active = true;

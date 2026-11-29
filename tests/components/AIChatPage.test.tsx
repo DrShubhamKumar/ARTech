@@ -1,10 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIChatPage } from '../../src/pages/AIChatPage';
 import {
   AiChatClientError,
   sendAiChatMessage,
 } from '../../src/services/aiChatClient';
+import {
+  AI_ACTIVE_WORKSPACE_STORAGE_KEY,
+  AI_CONVERSATIONS_STORAGE_KEY,
+  createAiChatMessage,
+  createAiConversation,
+  loadAiActiveWorkspace,
+  loadAiConversationStore,
+  saveAiConversationStore,
+} from '../../src/services/aiConversationStorage';
 
 vi.mock('../../src/services/aiChatClient', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/services/aiChatClient')>();
@@ -16,10 +25,26 @@ vi.mock('../../src/services/aiChatClient', async (importOriginal) => {
 
 const sendMessageMock = vi.mocked(sendAiChatMessage);
 
+beforeEach(() => {
+  window.localStorage.removeItem(AI_ACTIVE_WORKSPACE_STORAGE_KEY);
+  window.localStorage.removeItem(AI_CONVERSATIONS_STORAGE_KEY);
+});
+
 afterEach(() => {
   cleanup();
   sendMessageMock.mockReset();
+  window.localStorage.removeItem(AI_ACTIVE_WORKSPACE_STORAGE_KEY);
+  window.localStorage.removeItem(AI_CONVERSATIONS_STORAGE_KEY);
 });
+
+function seedConversation(title: string, userMessage: string, assistantReply: string) {
+  const conversation = createAiConversation(title);
+  conversation.messages = [
+    createAiChatMessage('user', userMessage),
+    createAiChatMessage('assistant', assistantReply),
+  ];
+  return conversation;
+}
 
 describe('AIChatPage', () => {
   it('shows the empty state and keeps empty messages disabled', () => {
@@ -46,6 +71,146 @@ describe('AIChatPage', () => {
     expect(conversation.parentElement?.lastElementChild).toBe(composer);
   });
 
+  it('creates a fresh conversation from New Chat and retains the previous history', async () => {
+    sendMessageMock.mockResolvedValue({ reply: 'First answer.' });
+    render(<AIChatPage lang="en" />);
+
+    fireEvent.change(screen.getByLabelText('Your question'), {
+      target: { value: 'First conversation question' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('First answer.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(screen.getByRole('heading', { name: 'How can I help you today?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'First conversation question' })).toBeInTheDocument();
+
+    sendMessageMock.mockResolvedValue({ reply: 'Second answer.' });
+    fireEvent.change(screen.getByLabelText('Your question'), {
+      target: { value: 'Second conversation question' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Second answer.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'First conversation question' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Second conversation question' })).toBeInTheDocument();
+  });
+
+  it('restores a blank New Chat workspace after refresh without changing saved conversations', async () => {
+    const savedConversation = seedConversation(
+      'Saved conversation',
+      'Previous saved question',
+      'Previous saved answer',
+    );
+    saveAiConversationStore({
+      schemaVersion: 1,
+      conversations: [savedConversation],
+      activeConversationId: savedConversation.id,
+    });
+
+    const firstRender = render(<AIChatPage lang="en" />);
+    expect(await screen.findByText('Previous saved answer')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(screen.getByRole('heading', { name: 'How can I help you today?' })).toBeInTheDocument();
+    expect(loadAiActiveWorkspace()).toEqual({
+      ok: true,
+      value: { kind: 'new' },
+    });
+    firstRender.unmount();
+
+    const refreshedRender = render(<AIChatPage lang="en" />);
+    expect(
+      await screen.findByRole('heading', { name: 'How can I help you today?' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Saved conversation' })).toBeInTheDocument();
+    expect(screen.queryByText('Previous saved answer')).not.toBeInTheDocument();
+    expect(sendMessageMock).not.toHaveBeenCalled();
+
+    const stored = loadAiConversationStore();
+    expect(stored.ok).toBe(true);
+    if (stored.ok) {
+      expect(stored.value.conversations).toEqual([savedConversation]);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Saved conversation' }));
+    expect(await screen.findByText('Previous saved answer')).toBeInTheDocument();
+    expect(sendMessageMock).not.toHaveBeenCalled();
+    refreshedRender.unmount();
+  });
+
+  it('shows saved conversations and switches between them without a Gemini request', async () => {
+    const first = seedConversation('Earlier question', 'First saved message', 'First saved reply');
+    const second = seedConversation('Current question', 'Second saved message', 'Second saved reply');
+    expect(
+      saveAiConversationStore({
+        schemaVersion: 1,
+        conversations: [first, second],
+        activeConversationId: second.id,
+      }).ok,
+    ).toBe(true);
+
+    render(<AIChatPage lang="en" />);
+    expect(await screen.findByText('Second saved reply')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier question' }));
+    expect(await screen.findByText('First saved reply')).toBeInTheDocument();
+    expect(screen.queryByText('Second saved reply')).not.toBeInTheDocument();
+    expect(sendMessageMock).not.toHaveBeenCalled();
+  });
+
+  it('restores conversations after the page is remounted', async () => {
+    sendMessageMock.mockResolvedValue({ reply: 'Persisted assistant response.' });
+    const firstRender = render(<AIChatPage lang="en" />);
+    fireEvent.change(screen.getByLabelText('Your question'), {
+      target: { value: 'Persist this question' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Persisted assistant response.')).toBeInTheDocument();
+
+    firstRender.unmount();
+    render(<AIChatPage lang="en" />);
+    expect(await screen.findByText('Persist this question', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('Persisted assistant response.')).toBeInTheDocument();
+    expect(sendMessageMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends only the current message and selected language from a restored conversation', async () => {
+    const conversation = seedConversation('Saved topic', 'Old prompt', 'Old response');
+    saveAiConversationStore({
+      schemaVersion: 1,
+      conversations: [conversation],
+      activeConversationId: conversation.id,
+    });
+    sendMessageMock.mockResolvedValue({ reply: 'New response.' });
+    render(<AIChatPage lang="hi" />);
+
+    fireEvent.change(screen.getByLabelText('आपका प्रश्न'), {
+      target: { value: 'Only this prompt' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'भेजें' }));
+
+    expect(await screen.findByText('New response.')).toBeInTheDocument();
+    expect(sendMessageMock).toHaveBeenCalledWith({
+      message: 'Only this prompt',
+      language: 'hi',
+    });
+  });
+
+  it('keeps the history collapsible and uses RTL-friendly layout in Urdu', () => {
+    render(<AIChatPage lang="ur" />);
+
+    const historyToggle = screen.getByRole('button', { name: 'تاریخ دکھائیں' });
+    const history = document.getElementById('ai-chat-history');
+    expect(historyToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(history).toHaveClass('w-full', 'sm:w-60', 'sm:border-e');
+
+    fireEvent.click(historyToggle);
+    expect(screen.getByRole('button', { name: 'تاریخ چھپائیں' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
   it('submits a suggested question using the active language and displays the response', async () => {
     sendMessageMock.mockResolvedValue({ reply: 'PM2.5 is fine particulate matter.' });
     render(<AIChatPage lang="ta" />);
@@ -63,6 +228,7 @@ describe('AIChatPage', () => {
     sendMessageMock.mockResolvedValue({
       reply: [
         '**PM2.5** is a pollutant.',
+        'PM₂.₅ and PM₁₀ are reported in µg/m³.',
         '',
         '# Main heading',
         '## Section heading',
@@ -99,6 +265,9 @@ describe('AIChatPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(await screen.findByText('PM2.5', { selector: 'strong' })).toBeInTheDocument();
+    expect(document.querySelector('.ai-chat-markdown')).toHaveTextContent(
+      'PM₂.₅ and PM₁₀ are reported in µg/m³.',
+    );
     expect(screen.getByRole('heading', { level: 1, name: 'Main heading' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Section heading' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'What is PM2.5?' })).toBeInTheDocument();
@@ -210,7 +379,7 @@ describe('AIChatPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('A retry succeeded.')).toBeInTheDocument();
-    expect(screen.getAllByText('Explain a forecast.')).toHaveLength(1);
+    expect(screen.getAllByText('Explain a forecast.', { selector: 'p' })).toHaveLength(1);
     expect(sendMessageMock).toHaveBeenCalledTimes(2);
   });
 

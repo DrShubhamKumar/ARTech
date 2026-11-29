@@ -1,4 +1,5 @@
 import type { Language } from '../i18n/types';
+import type { AiChatAqiContext } from '../types/aiChat';
 
 export type AiChatErrorCode =
   | 'invalid_request'
@@ -12,6 +13,7 @@ export type AiChatErrorCode =
 export interface AiChatRequest {
   message: string;
   language: Language;
+  aqiContext?: AiChatAqiContext;
 }
 
 export interface AiChatResponse {

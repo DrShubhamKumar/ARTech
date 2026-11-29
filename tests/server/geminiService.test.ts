@@ -8,6 +8,7 @@ import {
   type GeminiGenerationRequest,
   type GeminiProviderDiagnostic,
 } from '../../server/services/geminiService.js';
+import type { AiChatAqiContext } from '../../server/schemas/aiChatSchemas.js';
 
 const config = parseEnv({
   NODE_ENV: 'test',
@@ -16,6 +17,18 @@ const config = parseEnv({
 });
 
 const TEST_CORRELATION_ID = '123e4567-e89b-42d3-a456-426614174000';
+const TEST_AQI_CONTEXT: AiChatAqiContext = {
+  locationLabel: 'New Delhi',
+  indices: {
+    usAqi: { value: 232, category: 'Very Unhealthy', unit: 'USAQI' },
+    europeanAqi: { value: 128, category: 'Extremely Poor', unit: 'EAQI' },
+  },
+  pollutants: [{ code: 'pm2_5', value: 17.4, unit: 'µg/m³' }],
+  timestamp: '2026-11-29T13:00',
+  timezone: 'Asia/Kolkata',
+  source: 'Open-Meteo Air Quality API (Atmospheric Model)',
+  dataType: 'model_estimate',
+};
 
 const providerFailureCases = [
   {
@@ -94,12 +107,60 @@ describe('Gemini service', () => {
       model: 'test-model',
       message: 'Explain AQI',
       timeoutMs: 60_000,
+      maxOutputTokens: 1024,
     });
     expect(generationRequest[0].systemInstruction).toContain('उत्तर हिंदी में दें।');
     expect(generationRequest[0].systemInstruction).not.toContain('Explain AQI');
     expect(generationRequest[0].systemInstruction).toContain(
       'Never invent current AQI',
     );
+  });
+
+  it('uses supplied model estimates without presenting them as station readings and marks stale data', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-29T12:00:00.000Z'));
+    try {
+      const generationRequests: GeminiGenerationRequest[] = [];
+      const service = createGeminiService(config, {
+        generateContent: async (request) => {
+          generationRequests.push(request);
+          return 'AQI is a model estimate.';
+        },
+      });
+
+      expect(
+        await service.generateReply(
+          'Explain this dashboard reading.',
+          'en',
+          TEST_CORRELATION_ID,
+          TEST_AQI_CONTEXT,
+        ),
+      ).toEqual({ ok: true, reply: 'AQI is a model estimate.' });
+
+      const systemInstruction = generationRequests[0].systemInstruction;
+      expect(systemInstruction).toContain('has not been independently verified by the server');
+      expect(systemInstruction).toContain('not a physical monitoring-station reading');
+      expect(systemInstruction).toContain(
+        'Do not calculate or invent missing values, derive CPCB AQI, or describe estimates as CPCB observations.',
+      );
+      expect(systemInstruction).toContain(
+        'use its supplied category label exactly as provided',
+      );
+      expect(systemInstruction).toContain('Never independently guess, infer, translate, or reclassify a category.');
+      expect(systemInstruction).toContain(
+        'The provider timestamp is more than three hours old; explicitly call this snapshot stale',
+      );
+      expect(systemInstruction).toContain(
+        '"usAqi":{"value":232,"category":"Very Unhealthy","unit":"USAQI"}',
+      );
+      expect(systemInstruction).toContain(
+        '"europeanAqi":{"value":128,"category":"Extremely Poor","unit":"EAQI"}',
+      );
+      expect(systemInstruction).not.toContain('Explain this dashboard reading.');
+      expect(generationRequests[0].message).toBe('Explain this dashboard reading.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not call Gemini when configuration is missing', async () => {
@@ -125,6 +186,41 @@ describe('Gemini service', () => {
       ok: false,
       reason: 'empty_response',
     });
+  });
+
+  it('does not return a response terminated at the output token limit', async () => {
+    const service = createGeminiService(config, {
+      generateContent: async () => ({
+        text: 'This is only the beginning of a truncated answer.',
+        finishReason: 'MAX_TOKENS',
+      }),
+    });
+
+    expect(await service.generateReply('Question', 'en')).toEqual({
+      ok: false,
+      reason: 'incomplete_response',
+    });
+  });
+
+  it('prefers readable Unicode notation without LaTeX markup', async () => {
+    const requests: GeminiGenerationRequest[] = [];
+    const service = createGeminiService(config, {
+      generateContent: async (request) => {
+        requests.push(request);
+        return 'PM₂.₅ and PM₁₀ are measured in µg/m³.';
+      },
+    });
+
+    expect(await service.generateReply('Explain particles', 'en')).toEqual({
+      ok: true,
+      reply: 'PM₂.₅ and PM₁₀ are measured in µg/m³.',
+    });
+    expect(requests[0].systemInstruction).toContain(
+      'Prefer Unicode particulate formulas such as PM₂.₅ and PM₁₀',
+    );
+    expect(requests[0].systemInstruction).toContain(
+      'write units in plain text such as µg/m³ without LaTeX delimiters',
+    );
   });
 
   it('maps the SDK fetch abort to a sanitized correlated timeout', async () => {

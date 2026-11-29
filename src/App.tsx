@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity, Languages } from 'lucide-react';
+import { useDeviceStorage } from './hooks/useDeviceStorage';
 import { isLanguage, useTranslation } from './hooks/useTranslation';
 import type { Language } from './i18n/types';
+import { createAiChatAqiContext } from './services/aiAqiContext';
+import { AI_CONSENT_STORAGE_KEY, isAiConsent } from './services/aiConsent';
 import { AIChatPage } from './pages/AIChatPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { FamilyProfilePage } from './pages/FamilyProfilePage';
+import type { AiConsent, AirQualityReport } from './types/artech';
 
 const LANGUAGE_STORAGE_KEY = 'artech:language';
+const PAGE_STORAGE_KEY = 'artech:page';
+const PAGE_OPTIONS = ['dashboard', 'family', 'assistant'] as const;
+type AppPage = (typeof PAGE_OPTIONS)[number];
 
 const LANGUAGE_OPTIONS: ReadonlyArray<{ code: Language; name: string }> = [
   { code: 'en', name: 'English' },
@@ -37,17 +44,64 @@ function readLanguagePreference(): { language: Language; failed: boolean } {
   }
 }
 
+function isAppPage(value: string | null): value is AppPage {
+  return PAGE_OPTIONS.some((pageOption) => pageOption === value);
+}
+
+function readPagePreference(): AppPage {
+  if (typeof window === 'undefined') return 'dashboard';
+  try {
+    const savedPage = window.sessionStorage.getItem(PAGE_STORAGE_KEY);
+    return isAppPage(savedPage) ? savedPage : 'dashboard';
+  } catch {
+    return 'dashboard';
+  }
+}
+
 export function App() {
   const [initialLanguage] = useState(readLanguagePreference);
   const [lang, setLang] = useState<Language>(initialLanguage.language);
   const [languageStorageError, setLanguageStorageError] = useState(
     initialLanguage.failed,
   );
-  const [page, setPage] = useState<'dashboard' | 'family' | 'assistant'>('dashboard');
-  const [familyProfileVisited, setFamilyProfileVisited] = useState(false);
-  const [assistantVisited, setAssistantVisited] = useState(false);
+  const [initialPage] = useState(readPagePreference);
+  const [page, setPage] = useState<AppPage>(initialPage);
+  const [familyProfileVisited, setFamilyProfileVisited] = useState(
+    initialPage === 'family',
+  );
+  const [assistantVisited, setAssistantVisited] = useState(
+    initialPage === 'assistant',
+  );
+  const consentStorage = useDeviceStorage<AiConsent>({
+    key: AI_CONSENT_STORAGE_KEY,
+    mode: 'local',
+    validate: isAiConsent,
+  });
+  const [aiConsent, setAiConsent] = useState<AiConsent>('unset');
+  const [aqiReport, setAqiReport] = useState<AirQualityReport | null>(null);
+  const consentRead = consentStorage.read;
   const t = useTranslation(lang);
   const isAssistantPage = page === 'assistant';
+  const aqiContext = useMemo(
+    () =>
+      aiConsent === 'aqi_only' && aqiReport
+        ? createAiChatAqiContext(aqiReport) ?? undefined
+        : undefined,
+    [aiConsent, aqiReport],
+  );
+
+  useEffect(() => {
+    const result = consentRead();
+    setAiConsent(result.ok ? result.value ?? 'unset' : 'unset');
+  }, [consentRead]);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(PAGE_STORAGE_KEY, page);
+    } catch {
+      // Page navigation remains usable when session storage is unavailable.
+    }
+  }, [page]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -163,16 +217,16 @@ export function App() {
           </p>
         )}
         <div hidden={page !== 'dashboard'}>
-          <DashboardPage lang={lang} />
+          <DashboardPage lang={lang} onReportChange={setAqiReport} />
         </div>
         {familyProfileVisited && (
           <div hidden={page !== 'family'}>
-            <FamilyProfilePage lang={lang} />
+            <FamilyProfilePage lang={lang} onConsentChange={setAiConsent} />
           </div>
         )}
         {assistantVisited && (
           <div hidden={page !== 'assistant'} className="min-h-0 flex-1">
-            <AIChatPage lang={lang} />
+            <AIChatPage lang={lang} aqiContext={aqiContext} />
           </div>
         )}
       </main>
